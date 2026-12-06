@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.4.11](https://github.com/Soli0222/note-tweet-connector/compare/v3.4.10...v3.4.11) (2026-12-05)
+
+
+### バグ修正・依存関係の更新
+
+* **deps:** update docker alpine to v3.25 ([#213](https://github.com/Soli0222/note-tweet-connector/issues/213)) ([3b3d1d6](https://github.com/Soli0222/note-tweet-connector/commit/3b3d1d6af5135ee695ed9195d112f983e88a352d))
+* **deps:** update go modernc.org/sqlite to v1.64.0 ([#211](https://github.com/Soli0222/note-tweet-connector/issues/211)) ([d3bd698](https://github.com/Soli0222/note-tweet-connector/commit/d3bd698bb3bc8e5b8e03ece0c676b32301625719))
+
 ## [3.4.10](https://github.com/Soli0222/note-tweet-connector/compare/v3.4.9...v3.4.10) (2026-11-27)
 
 
