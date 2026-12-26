@@ -46,9 +46,7 @@ func TestParseFilteredStreamPayload(t *testing.T) {
 					}
 				}`,
 			check: func(t *testing.T, tweets []IncomingTweet) {
-				if len(tweets) != 1 {
-					t.Fatalf("expected 1 tweet, got %d", len(tweets))
-				}
+				requireSingleStreamTweet(t, tweets)
 				if tweets[0].Text != "Hello, world!" {
 					t.Errorf("expected text 'Hello, world!', got '%s'", tweets[0].Text)
 				}
@@ -95,9 +93,7 @@ func TestParseFilteredStreamPayload(t *testing.T) {
 					}
 				}`,
 			check: func(t *testing.T, tweets []IncomingTweet) {
-				if len(tweets) != 1 {
-					t.Fatalf("expected 1 tweet, got %d", len(tweets))
-				}
+				requireSingleStreamTweet(t, tweets)
 				want := []string{
 					"https://pbs.twimg.com/media/photo1.png",
 					"https://pbs.twimg.com/media/photo2.png",
@@ -129,9 +125,7 @@ func TestParseFilteredStreamPayload(t *testing.T) {
 					}
 				}`,
 			check: func(t *testing.T, tweets []IncomingTweet) {
-				if len(tweets) != 1 {
-					t.Fatalf("expected 1 tweet, got %d", len(tweets))
-				}
+				requireSingleStreamTweet(t, tweets)
 				if tweets[0].Text != "" {
 					t.Fatalf("Text = %q, want empty", tweets[0].Text)
 				}
@@ -172,9 +166,7 @@ func TestParseFilteredStreamPayload(t *testing.T) {
 					}
 				}`,
 			check: func(t *testing.T, tweets []IncomingTweet) {
-				if len(tweets) != 1 {
-					t.Fatalf("expected 1 tweet, got %d", len(tweets))
-				}
+				requireSingleStreamTweet(t, tweets)
 				if tweets[0].QuotedTweetID != "987654321" {
 					t.Fatalf("QuotedTweetID = %q, want 987654321", tweets[0].QuotedTweetID)
 				}
@@ -202,9 +194,7 @@ func TestParseFilteredStreamPayload(t *testing.T) {
 					}
 				}`,
 			check: func(t *testing.T, tweets []IncomingTweet) {
-				if len(tweets) != 1 {
-					t.Fatalf("expected 1 tweet, got %d", len(tweets))
-				}
+				requireSingleStreamTweet(t, tweets)
 				if tweets[0].InReplyToTweetID != "987654321" {
 					t.Fatalf("InReplyToTweetID = %q, want 987654321", tweets[0].InReplyToTweetID)
 				}
@@ -254,20 +244,7 @@ func TestParseFilteredStreamPayload(t *testing.T) {
 						]
 					}
 				}`,
-			check: func(t *testing.T, tweets []IncomingTweet) {
-				if len(tweets) != 1 {
-					t.Fatalf("expected 1 tweet, got %d", len(tweets))
-				}
-				if tweets[0].URL != "https://twitter.com/other_user/status/987654321" {
-					t.Fatalf("URL = %q", tweets[0].URL)
-				}
-				if !tweets[0].IsRetweet {
-					t.Fatal("IsRetweet = false, want true")
-				}
-				if len(tweets[0].MediaURLs) != 0 {
-					t.Fatalf("MediaURLs = %#v, want empty for retweet", tweets[0].MediaURLs)
-				}
-			},
+			check: checkFilteredStreamRetweet,
 		},
 		{
 			name:    "invalid JSON",
@@ -299,6 +276,27 @@ func TestParseFilteredStreamPayload(t *testing.T) {
 	}
 }
 
+func requireSingleStreamTweet(t *testing.T, tweets []IncomingTweet) {
+	t.Helper()
+	if len(tweets) != 1 {
+		t.Fatalf("expected 1 tweet, got %d", len(tweets))
+	}
+}
+
+func checkFilteredStreamRetweet(t *testing.T, tweets []IncomingTweet) {
+	t.Helper()
+	requireSingleStreamTweet(t, tweets)
+	if tweets[0].URL != "https://twitter.com/other_user/status/987654321" {
+		t.Fatalf("URL = %q", tweets[0].URL)
+	}
+	if !tweets[0].IsRetweet {
+		t.Fatal("IsRetweet = false, want true")
+	}
+	if len(tweets[0].MediaURLs) != 0 {
+		t.Fatalf("MediaURLs = %#v, want empty for retweet", tweets[0].MediaURLs)
+	}
+}
+
 func TestHandleIncomingTweet_WithMedia(t *testing.T) {
 	ctx := context.Background()
 	crossPostTracker := tracker.NewCrossPostTracker(ctx, 1*time.Hour)
@@ -312,7 +310,7 @@ func TestHandleIncomingTweet_WithMedia(t *testing.T) {
 	}()
 
 	var uploadedURLs []string
-	uploadMisskeyDriveFileFromURL = func(ctx context.Context, host, token, fileURL string, allowedHosts []string) (string, error) {
+	uploadMisskeyDriveFileFromURL = func(_ context.Context, host, token, fileURL string, allowedHosts []string) (string, error) {
 		if host != "misskey.example" || token != "test-token" {
 			t.Fatalf("unexpected upload auth host=%q token=%q", host, token)
 		}
@@ -325,7 +323,7 @@ func TestHandleIncomingTweet_WithMedia(t *testing.T) {
 
 	var gotText string
 	var gotFileIDs []string
-	createMisskeyNoteWithOptions = func(ctx context.Context, host, token string, options misskey.CreateNoteOptions) (string, error) {
+	createMisskeyNoteWithOptions = func(_ context.Context, host, token string, options misskey.CreateNoteOptions) (string, error) {
 		if host != "misskey.example" || token != "test-token" {
 			t.Fatalf("unexpected create auth host=%q token=%q", host, token)
 		}
@@ -375,13 +373,13 @@ func TestHandleIncomingTweet_RetweetSkipsMediaUpload(t *testing.T) {
 		uploadMisskeyDriveFileFromURL = oldUpload
 	}()
 
-	uploadMisskeyDriveFileFromURL = func(ctx context.Context, host, token, fileURL string, allowedHosts []string) (string, error) {
+	uploadMisskeyDriveFileFromURL = func(_ context.Context, _, _, _ string, _ []string) (string, error) {
 		t.Fatal("UploadDriveFileFromURLWithAllowedHosts should not be called for a retweet")
 		return "", nil
 	}
 
 	var gotOptions misskey.CreateNoteOptions
-	createMisskeyNoteWithOptions = func(ctx context.Context, host, token string, options misskey.CreateNoteOptions) (string, error) {
+	createMisskeyNoteWithOptions = func(_ context.Context, _, _ string, options misskey.CreateNoteOptions) (string, error) {
 		gotOptions = options
 		return "note-123", nil
 	}
@@ -419,7 +417,7 @@ func TestHandleIncomingTweet_QuoteTweetUsesTrackerNoteID(t *testing.T) {
 	defer func() { createMisskeyNoteWithOptions = oldCreate }()
 
 	var gotOptions misskey.CreateNoteOptions
-	createMisskeyNoteWithOptions = func(ctx context.Context, host, token string, options misskey.CreateNoteOptions) (string, error) {
+	createMisskeyNoteWithOptions = func(_ context.Context, host, token string, options misskey.CreateNoteOptions) (string, error) {
 		if host != "misskey.example" || token != "test-token" {
 			t.Fatalf("unexpected create auth host=%q token=%q", host, token)
 		}
@@ -469,7 +467,7 @@ func TestHandleIncomingTweet_QuoteTweetFallsBackWhenTrackerMiss(t *testing.T) {
 	defer func() { createMisskeyNoteWithOptions = oldCreate }()
 
 	var gotOptions misskey.CreateNoteOptions
-	createMisskeyNoteWithOptions = func(ctx context.Context, host, token string, options misskey.CreateNoteOptions) (string, error) {
+	createMisskeyNoteWithOptions = func(_ context.Context, _, _ string, options misskey.CreateNoteOptions) (string, error) {
 		gotOptions = options
 		return "fallback-note", nil
 	}
@@ -561,7 +559,7 @@ func TestTweet2NoteHandler_SkipsReply(t *testing.T) {
 
 	oldCreate := createMisskeyNoteWithOptions
 	defer func() { createMisskeyNoteWithOptions = oldCreate }()
-	createMisskeyNoteWithOptions = func(ctx context.Context, host, token string, options misskey.CreateNoteOptions) (string, error) {
+	createMisskeyNoteWithOptions = func(_ context.Context, _, _ string, _ misskey.CreateNoteOptions) (string, error) {
 		t.Fatal("CreateNoteWithOptions should not be called for a reply tweet")
 		return "", nil
 	}
@@ -619,7 +617,7 @@ func TestTweet2NoteHandler_SkipsMissingTweetID(t *testing.T) {
 
 	oldCreate := createMisskeyNoteWithOptions
 	defer func() { createMisskeyNoteWithOptions = oldCreate }()
-	createMisskeyNoteWithOptions = func(ctx context.Context, host, token string, options misskey.CreateNoteOptions) (string, error) {
+	createMisskeyNoteWithOptions = func(_ context.Context, _, _ string, _ misskey.CreateNoteOptions) (string, error) {
 		t.Fatal("CreateNoteWithOptions should not be called when tweet ID is missing")
 		return "", nil
 	}

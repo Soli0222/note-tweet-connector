@@ -117,14 +117,14 @@ type mainRecordingNotifier struct {
 	events []notify.Event
 }
 
-func (n *mainRecordingNotifier) Notify(ctx context.Context, event notify.Event) error {
+func (n *mainRecordingNotifier) Notify(_ context.Context, event notify.Event) error {
 	n.events = append(n.events, event)
 	return nil
 }
 
 type mainFailingNotifier struct{}
 
-func (mainFailingNotifier) Notify(ctx context.Context, event notify.Event) error {
+func (mainFailingNotifier) Notify(_ context.Context, _ notify.Event) error {
 	return errors.New("discord unavailable")
 }
 

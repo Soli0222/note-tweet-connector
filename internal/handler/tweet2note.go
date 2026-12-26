@@ -15,6 +15,7 @@ import (
 	"github.com/Soli0222/note-tweet-connector/internal/twitter"
 )
 
+// IncomingTweet holds a stream Tweet and the metadata needed to cross-post it.
 type IncomingTweet struct {
 	ID               string
 	Text             string
@@ -29,6 +30,7 @@ type IncomingTweet struct {
 	InReplyToTweetID string
 }
 
+// Config sets the client credentials, media hosts, and notifier for cross-posting.
 type Config struct {
 	MisskeyHost              string
 	MisskeyToken             string
@@ -85,10 +87,12 @@ var rnAtPattern = regexp.MustCompile(`^RN\s*\[at\]`)
 var createMisskeyNoteWithOptions = misskey.CreateNoteWithOptions
 var uploadMisskeyDriveFileFromURL = misskey.UploadDriveFileFromURLWithAllowedHosts
 
+// Tweet2NoteHandler handles a Twitter stream payload using the default client configuration.
 func Tweet2NoteHandler(ctx context.Context, data []byte, crossPostTracker tracker.CrossPostTracker, m *metrics.Metrics) error {
 	return Tweet2NoteHandlerWithConfig(ctx, Config{}, data, crossPostTracker, m)
 }
 
+// Tweet2NoteHandlerWithConfig decodes a Twitter stream payload and handles each eligible Tweet.
 func Tweet2NoteHandlerWithConfig(ctx context.Context, cfg Config, data []byte, crossPostTracker tracker.CrossPostTracker, m *metrics.Metrics) error {
 	m.Tweet2NoteTotal.Inc()
 
@@ -113,10 +117,12 @@ func Tweet2NoteHandlerWithConfig(ctx context.Context, cfg Config, data []byte, c
 	return nil
 }
 
+// HandleIncomingTweet handles a decoded Tweet using the default client configuration.
 func HandleIncomingTweet(ctx context.Context, tweet IncomingTweet, crossPostTracker tracker.CrossPostTracker, m *metrics.Metrics) error {
 	return HandleIncomingTweetWithConfig(ctx, Config{}, tweet, crossPostTracker, m)
 }
 
+// HandleIncomingTweetWithConfig cross-posts an eligible Tweet with the supplied configuration.
 func HandleIncomingTweetWithConfig(ctx context.Context, cfg Config, tweet IncomingTweet, crossPostTracker tracker.CrossPostTracker, m *metrics.Metrics) error {
 	if tweet.ID == "" {
 		slog.Warn("Tweet ID is missing, skipping")
@@ -149,7 +155,6 @@ func HandleIncomingTweetWithConfig(ctx context.Context, cfg Config, tweet Incomi
 	}
 
 	tweetText := tweet.Text
-	renoteID := ""
 
 	if rtAtPattern.MatchString(tweetText) {
 		tweetText = tweetText + "\n\n" + tweet.URL
@@ -164,29 +169,9 @@ func HandleIncomingTweetWithConfig(ctx context.Context, cfg Config, tweet Incomi
 		return nil
 	}
 
-	if tweet.QuotedTweetID != "" {
-		if tweetQuoteSameAuthor(tweet) {
-			resolvedNoteID, ok, err := resolveMisskeyNoteIDForTweet(ctx, crossPostTracker, tweet.QuotedTweetID)
-			if err != nil {
-				slog.Error("Failed to resolve quote tweet source from tracker",
-					slog.String("tweet_id", tweet.ID),
-					slog.String("quoted_tweet_id", tweet.QuotedTweetID),
-					slog.Any("error", err))
-				m.Tweet2NoteErrors.Inc()
-				return err
-			}
-			if ok {
-				renoteID = resolvedNoteID
-			} else {
-				slog.Info("Quote tweet source not found in tracker",
-					slog.String("tweet_id", tweet.ID),
-					slog.String("quoted_tweet_id", tweet.QuotedTweetID))
-			}
-		} else {
-			slog.Info("Quote tweet author mismatch, falling back to text",
-				slog.String("tweet_id", tweet.ID),
-				slog.String("quoted_tweet_id", tweet.QuotedTweetID))
-		}
+	renoteID, err := resolveTweetRenoteID(ctx, tweet, crossPostTracker, m)
+	if err != nil {
+		return err
 	}
 
 	if cfg.MisskeyHost == "" {
@@ -201,21 +186,9 @@ func HandleIncomingTweetWithConfig(ctx context.Context, cfg Config, tweet Incomi
 		return fmt.Errorf("misskey token is not configured")
 	}
 
-	var fileIDs []string
-	if !tweet.IsRetweet {
-		fileIDs = make([]string, 0, min(len(tweet.MediaURLs), 4))
-		for i := 0; i < len(tweet.MediaURLs) && i < 4; i++ {
-			fileID, err := uploadMisskeyDriveFileFromURL(ctx, cfg.MisskeyHost, cfg.MisskeyToken, tweet.MediaURLs[i], cfg.TwitterMediaAllowedHosts)
-			if err != nil {
-				slog.Error("Failed to upload tweet media to Misskey Drive",
-					slog.String("media_url", tweet.MediaURLs[i]),
-					slog.Any("error", err))
-				notifyMisskeyFailure(ctx, cfg, "upload drive file", tweet.ID, err, i)
-				m.Tweet2NoteErrors.Inc()
-				return err
-			}
-			fileIDs = append(fileIDs, fileID)
-		}
+	fileIDs, err := uploadTweetMedia(ctx, cfg, tweet, m)
+	if err != nil {
+		return err
 	}
 
 	noteID, err := createMisskeyNoteWithOptions(ctx, cfg.MisskeyHost, cfg.MisskeyToken, misskey.CreateNoteOptions{
@@ -255,6 +228,55 @@ func HandleIncomingTweetWithConfig(ctx context.Context, cfg Config, tweet Incomi
 	}
 
 	return nil
+}
+
+func resolveTweetRenoteID(ctx context.Context, tweet IncomingTweet, crossPostTracker tracker.CrossPostTracker, m *metrics.Metrics) (string, error) {
+	renoteID := ""
+	if tweet.QuotedTweetID != "" {
+		if tweetQuoteSameAuthor(tweet) {
+			resolvedNoteID, ok, err := resolveMisskeyNoteIDForTweet(ctx, crossPostTracker, tweet.QuotedTweetID)
+			if err != nil {
+				slog.Error("Failed to resolve quote tweet source from tracker",
+					slog.String("tweet_id", tweet.ID),
+					slog.String("quoted_tweet_id", tweet.QuotedTweetID),
+					slog.Any("error", err))
+				m.Tweet2NoteErrors.Inc()
+				return "", err
+			}
+			if ok {
+				renoteID = resolvedNoteID
+			} else {
+				slog.Info("Quote tweet source not found in tracker",
+					slog.String("tweet_id", tweet.ID),
+					slog.String("quoted_tweet_id", tweet.QuotedTweetID))
+			}
+		} else {
+			slog.Info("Quote tweet author mismatch, falling back to text",
+				slog.String("tweet_id", tweet.ID),
+				slog.String("quoted_tweet_id", tweet.QuotedTweetID))
+		}
+	}
+	return renoteID, nil
+}
+
+func uploadTweetMedia(ctx context.Context, cfg Config, tweet IncomingTweet, m *metrics.Metrics) ([]string, error) {
+	var fileIDs []string
+	if !tweet.IsRetweet {
+		fileIDs = make([]string, 0, min(len(tweet.MediaURLs), 4))
+		for i := 0; i < len(tweet.MediaURLs) && i < 4; i++ {
+			fileID, err := uploadMisskeyDriveFileFromURL(ctx, cfg.MisskeyHost, cfg.MisskeyToken, tweet.MediaURLs[i], cfg.TwitterMediaAllowedHosts)
+			if err != nil {
+				slog.Error("Failed to upload tweet media to Misskey Drive",
+					slog.String("media_url", tweet.MediaURLs[i]),
+					slog.Any("error", err))
+				notifyMisskeyFailure(ctx, cfg, "upload drive file", tweet.ID, err, i)
+				m.Tweet2NoteErrors.Inc()
+				return nil, err
+			}
+			fileIDs = append(fileIDs, fileID)
+		}
+	}
+	return fileIDs, nil
 }
 
 func parseFilteredStreamPayload(data []byte) ([]IncomingTweet, error) {

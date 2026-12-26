@@ -332,11 +332,11 @@ func TestNote2TweetHandler_SkipsReply(t *testing.T) {
 		postTweetWithMedia = oldPostWithMedia
 	}()
 
-	postTweet = func(ctx context.Context, text string) (string, error) {
+	postTweet = func(_ context.Context, _ string) (string, error) {
 		t.Fatal("Post should not be called for a reply note")
 		return "", nil
 	}
-	postTweetWithMedia = func(ctx context.Context, text string, fileURLs []string) (string, error) {
+	postTweetWithMedia = func(_ context.Context, _ string, _ []string) (string, error) {
 		t.Fatal("PostWithMedia should not be called for a reply note")
 		return "", nil
 	}
@@ -411,11 +411,11 @@ func TestNote2TweetHandler_RecordsCrossPostIDs(t *testing.T) {
 	}()
 
 	var gotText string
-	postTweet = func(ctx context.Context, text string) (string, error) {
+	postTweet = func(_ context.Context, text string) (string, error) {
 		gotText = text
 		return "tweet-1", nil
 	}
-	postTweetWithMedia = func(ctx context.Context, text string, fileURLs []string) (string, error) {
+	postTweetWithMedia = func(_ context.Context, _ string, _ []string) (string, error) {
 		t.Fatal("PostWithMedia should not be called")
 		return "", nil
 	}
@@ -460,15 +460,15 @@ func TestNote2TweetHandler_SkipsPlainAndExternalQuoteRenotes(t *testing.T) {
 		postTweetWithOptions = oldPostWithOptions
 	}()
 
-	postTweet = func(ctx context.Context, text string) (string, error) {
+	postTweet = func(_ context.Context, _ string) (string, error) {
 		t.Fatal("Post should not be called for a renote")
 		return "", nil
 	}
-	postTweetWithMedia = func(ctx context.Context, text string, fileURLs []string) (string, error) {
+	postTweetWithMedia = func(_ context.Context, _ string, _ []string) (string, error) {
 		t.Fatal("PostWithMedia should not be called for a renote")
 		return "", nil
 	}
-	postTweetWithOptions = func(ctx context.Context, options twitter.PostOptions) (string, error) {
+	postTweetWithOptions = func(_ context.Context, _ twitter.PostOptions) (string, error) {
 		t.Fatal("PostWithOptions should not be called for a skipped renote")
 		return "", nil
 	}
@@ -569,17 +569,17 @@ func TestNote2TweetHandler_OwnQuoteRenoteUsesTrackerTweetID(t *testing.T) {
 		postTweetWithOptions = oldPostWithOptions
 	}()
 
-	postTweet = func(ctx context.Context, text string) (string, error) {
+	postTweet = func(_ context.Context, _ string) (string, error) {
 		t.Fatal("Post should not be called for an own quote renote with a tracker hit")
 		return "", nil
 	}
-	postTweetWithMedia = func(ctx context.Context, text string, fileURLs []string) (string, error) {
+	postTweetWithMedia = func(_ context.Context, _ string, _ []string) (string, error) {
 		t.Fatal("PostWithMedia should not be called for an own quote renote with a tracker hit")
 		return "", nil
 	}
 
 	var gotOptions twitter.PostOptions
-	postTweetWithOptions = func(ctx context.Context, options twitter.PostOptions) (string, error) {
+	postTweetWithOptions = func(_ context.Context, options twitter.PostOptions) (string, error) {
 		gotOptions = options
 		return "quote-tweet", nil
 	}
@@ -641,7 +641,7 @@ func TestNote2TweetHandler_SkipsMissingNoteID(t *testing.T) {
 
 	oldPost := postTweet
 	defer func() { postTweet = oldPost }()
-	postTweet = func(ctx context.Context, text string) (string, error) {
+	postTweet = func(_ context.Context, _ string) (string, error) {
 		t.Fatal("Post should not be called when note ID is missing")
 		return "", nil
 	}

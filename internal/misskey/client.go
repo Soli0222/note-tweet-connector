@@ -1,3 +1,4 @@
+// Package misskey creates notes and uploads Drive files through the Misskey API.
 package misskey
 
 import (
@@ -15,6 +16,7 @@ import (
 	"time"
 )
 
+// DefaultTwitterMediaHosts lists the Twitter CDN hosts accepted by default.
 const DefaultTwitterMediaHosts = "pbs.twimg.com,video.twimg.com"
 
 // httpClient is a reusable HTTP client with timeout
@@ -22,12 +24,14 @@ var httpClient = &http.Client{
 	Timeout: 30 * time.Second,
 }
 
+// CreateNoteOptions holds the optional text, file IDs, and quoted note ID for a Misskey note.
 type CreateNoteOptions struct {
 	Text     string
 	FileIDs  []string
 	RenoteID string
 }
 
+// APIError reports a Misskey API failure with the operation and available HTTP status.
 type APIError struct {
 	Operation   string
 	StatusCode  int
@@ -67,6 +71,7 @@ func CreateNoteWithFiles(ctx context.Context, host, token, text string, fileIDs 
 	return CreateNoteWithOptions(ctx, host, token, CreateNoteOptions{Text: text, FileIDs: fileIDs})
 }
 
+// CreateNoteWithOptions creates a Misskey note and returns the ID from the API response.
 func CreateNoteWithOptions(ctx context.Context, host, token string, options CreateNoteOptions) (string, error) {
 	endpoint := "https://" + host + "/api/notes/create"
 
@@ -145,6 +150,7 @@ func UploadDriveFileFromURL(ctx context.Context, host, token, fileURL string) (s
 	return UploadDriveFileFromURLWithAllowedHosts(ctx, host, token, fileURL, ParseAllowedHosts(DefaultTwitterMediaHosts))
 }
 
+// UploadDriveFileFromURLWithAllowedHosts downloads media from an allowed Twitter host and uploads it to Misskey Drive.
 func UploadDriveFileFromURLWithAllowedHosts(ctx context.Context, host, token, fileURL string, allowedHosts []string) (string, error) {
 	if err := validateTwitterMediaURL(fileURL, allowedHosts); err != nil {
 		return "", err
@@ -265,6 +271,7 @@ func validateTwitterMediaURL(fileURL string, allowedHosts []string) error {
 	return fmt.Errorf("URL host %q is not allowed", host)
 }
 
+// ParseAllowedHosts splits a comma-separated host list and drops blank entries.
 func ParseAllowedHosts(rawHosts string) []string {
 	hosts := strings.Split(rawHosts, ",")
 	allowedHosts := make([]string, 0, len(hosts))

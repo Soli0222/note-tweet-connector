@@ -1,3 +1,4 @@
+// Package metrics defines Prometheus metrics for the connector.
 package metrics
 
 import (

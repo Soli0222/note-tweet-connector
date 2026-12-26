@@ -18,36 +18,44 @@ import (
 
 const tokenRefreshLeeway = 5 * time.Minute
 
+// OAuth2TokenEndpoint is the Twitter endpoint for code exchanges and token refreshes.
 var OAuth2TokenEndpoint = "https://api.x.com/2/oauth2/token"
 
+// ErrAuthorizationRequired indicates that the connector needs the user to authorize Twitter access.
 var ErrAuthorizationRequired = errors.New("twitter OAuth 2.0 authorization required")
 
+// BearerTokenSource supplies a bearer token for Twitter API requests.
 type BearerTokenSource interface {
 	BearerToken(ctx context.Context) (string, error)
 }
 
+// ForceRefreshBearerTokenSource also supports retrying with a fresh token after an unauthorized response.
 type ForceRefreshBearerTokenSource interface {
 	BearerTokenSource
 	Refresh(ctx context.Context) error
 }
 
+// StaticBearerTokenSource supplies a fixed bearer token without refresh support.
 type StaticBearerTokenSource struct {
 	Token string
 }
 
-func (s StaticBearerTokenSource) BearerToken(ctx context.Context) (string, error) {
+// BearerToken returns the configured token, or an error if it is empty.
+func (s StaticBearerTokenSource) BearerToken(_ context.Context) (string, error) {
 	if s.Token == "" {
 		return "", fmt.Errorf("twitter OAuth 2.0 access token is not configured")
 	}
 	return s.Token, nil
 }
 
+// OAuth2Config contains the Twitter client ID, callback URL, and optional token-store path.
 type OAuth2Config struct {
 	ClientID       string
 	RedirectURL    string
 	TokenStorePath string
 }
 
+// OAuth2Token holds access and refresh credentials and their associated metadata.
 type OAuth2Token struct {
 	AccessToken  string    `json:"access_token"`
 	RefreshToken string    `json:"refresh_token"`
@@ -56,6 +64,7 @@ type OAuth2Token struct {
 	Scope        string    `json:"scope"`
 }
 
+// TokenManager serves usable tokens and serializes refreshes and token replacement.
 type TokenManager struct {
 	mu         sync.Mutex
 	cfg        OAuth2Config
@@ -63,6 +72,7 @@ type TokenManager struct {
 	token      OAuth2Token
 }
 
+// AuthorizationRequiredError adds the reason and optional cause to ErrAuthorizationRequired.
 type AuthorizationRequiredError struct {
 	Reason string
 	Err    error
@@ -82,6 +92,7 @@ func (e *AuthorizationRequiredError) Unwrap() error {
 	return e.Err
 }
 
+// Is allows errors.Is to match ErrAuthorizationRequired.
 func (e *AuthorizationRequiredError) Is(target error) bool {
 	return target == ErrAuthorizationRequired
 }
@@ -90,6 +101,7 @@ func authorizationRequired(reason string, err error) error {
 	return &AuthorizationRequiredError{Reason: reason, Err: err}
 }
 
+// NewTokenManager loads saved credentials when a token-store path is configured.
 func NewTokenManager(cfg OAuth2Config) (*TokenManager, error) {
 	if cfg.ClientID == "" {
 		return nil, fmt.Errorf("twitter OAuth 2.0 client id is not configured")
@@ -114,6 +126,7 @@ func NewTokenManager(cfg OAuth2Config) (*TokenManager, error) {
 	return m, nil
 }
 
+// BearerToken returns the current token or refreshes it when it is no longer usable.
 func (m *TokenManager) BearerToken(ctx context.Context) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -127,6 +140,7 @@ func (m *TokenManager) BearerToken(ctx context.Context) (string, error) {
 	return m.token.AccessToken, nil
 }
 
+// AuthorizationRequired reports whether user authorization is needed because neither a usable token nor a refresh token remains.
 func (m *TokenManager) AuthorizationRequired() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -137,6 +151,7 @@ func (m *TokenManager) AuthorizationRequired() bool {
 	return m.token.RefreshToken == ""
 }
 
+// Refresh forces a token refresh even if the current access token has not expired.
 func (m *TokenManager) Refresh(ctx context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -206,6 +221,7 @@ func (m *TokenManager) refreshLocked(ctx context.Context) error {
 	return nil
 }
 
+// ExchangeAuthorizationCode exchanges a Twitter callback code and stores the returned credentials.
 func (m *TokenManager) ExchangeAuthorizationCode(ctx context.Context, code, codeVerifier string) error {
 	if code == "" {
 		return fmt.Errorf("twitter OAuth 2.0 authorization code is empty")

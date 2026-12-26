@@ -1,3 +1,4 @@
+// Command note-tweet-connector relays posts between Misskey and Twitter.
 package main
 
 import (
@@ -400,7 +401,7 @@ func notifyTwitterOAuth2AuthorizationRecovered(ctx context.Context, notifier not
 	}
 }
 
-func healthzHandler(w http.ResponseWriter, r *http.Request) {
+func healthzHandler(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write([]byte("ok\n")); err != nil {
 		slog.Error("Failed to write response", slog.Any("error", err))

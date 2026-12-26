@@ -1,3 +1,4 @@
+// Package notify delivers operational alerts and can suppress repeated notifications.
 package notify
 
 import (
@@ -14,8 +15,10 @@ import (
 
 const responsePreviewLimit = 512
 
+// EventKind identifies the operation or state change an alert reports.
 type EventKind string
 
+// Events represent authorization, posting, media, and stream conditions.
 const (
 	EventTwitterAuthorizationRequired  EventKind = "twitter_authorization_required"
 	EventTwitterAuthorizationRecovered EventKind = "twitter_authorization_recovered"
@@ -25,19 +28,23 @@ const (
 	EventMisskeyAPIFailed              EventKind = "misskey_api_failed"
 )
 
+// Severity classifies the urgency of an alert.
 type Severity string
 
+// Severities label alerts and determine their display colors.
 const (
 	SeverityWarning Severity = "warning"
 	SeverityError   Severity = "error"
 	SeverityInfo    Severity = "info"
 )
 
+// Field is a named value attached to a notification.
 type Field struct {
 	Name  string
 	Value string
 }
 
+// Event holds notification content and an optional key for suppressing repeats.
 type Event struct {
 	Kind      EventKind
 	Severity  Severity
@@ -47,22 +54,27 @@ type Event struct {
 	DedupeKey string
 }
 
+// Notifier accepts operational events for delivery.
 type Notifier interface {
 	Notify(ctx context.Context, event Event) error
 }
 
+// NoopNotifier discards events when delivery is disabled.
 type NoopNotifier struct{}
 
-func (NoopNotifier) Notify(ctx context.Context, event Event) error {
+// Notify discards the event and returns no error.
+func (NoopNotifier) Notify(_ context.Context, _ Event) error {
 	return nil
 }
 
+// DiscordNotifier sends operational alerts as Discord webhook embeds.
 type DiscordNotifier struct {
 	WebhookURL string
 	Timeout    time.Duration
 	HTTPClient *http.Client
 }
 
+// NewDiscordNotifier returns a no-op notifier when no webhook is configured.
 func NewDiscordNotifier(webhookURL string, timeout time.Duration) Notifier {
 	if webhookURL == "" {
 		return NoopNotifier{}
@@ -77,6 +89,7 @@ func NewDiscordNotifier(webhookURL string, timeout time.Duration) Notifier {
 	}
 }
 
+// Notify delivers an event within the configured webhook timeout.
 func (n *DiscordNotifier) Notify(ctx context.Context, event Event) error {
 	if n.WebhookURL == "" {
 		return nil
@@ -125,6 +138,7 @@ func (n *DiscordNotifier) Notify(ctx context.Context, event Event) error {
 	return nil
 }
 
+// DedupeNotifier suppresses events sharing a key within a window.
 type DedupeNotifier struct {
 	next   Notifier
 	window time.Duration
@@ -133,6 +147,7 @@ type DedupeNotifier struct {
 	sent map[string]time.Time
 }
 
+// NewDedupeNotifier wraps a notifier with a window for suppressing keyed events.
 func NewDedupeNotifier(next Notifier, window time.Duration) *DedupeNotifier {
 	if next == nil {
 		next = NoopNotifier{}
@@ -144,6 +159,7 @@ func NewDedupeNotifier(next Notifier, window time.Duration) *DedupeNotifier {
 	}
 }
 
+// Notify forwards the event unless its key was already seen within the window.
 func (n *DedupeNotifier) Notify(ctx context.Context, event Event) error {
 	if event.DedupeKey != "" && n.window > 0 {
 		now := time.Now()
