@@ -1,3 +1,4 @@
+// Package handler decodes incoming posts and coordinates cross-posting.
 package handler
 
 import "fmt"

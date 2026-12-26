@@ -4,6 +4,7 @@
     'config:recommended',
     'security:minimumReleaseAgeNpm',
     ':dependencyDashboard',
+    'github>Soli0222/repo-baseline',
   ],
   pinDigests: false,
   timezone: 'Asia/Tokyo',

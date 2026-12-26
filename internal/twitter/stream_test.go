@@ -109,7 +109,7 @@ func TestConsumeReadsStreamLines(t *testing.T) {
 	client.KeepAliveTimeout = time.Second
 
 	var lines [][]byte
-	err := client.Consume(ctx, func(ctx context.Context, line []byte) error {
+	err := client.Consume(ctx, func(_ context.Context, line []byte) error {
 		lines = append(lines, append([]byte(nil), line...))
 		return nil
 	})

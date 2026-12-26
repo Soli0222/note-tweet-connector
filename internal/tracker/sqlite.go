@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	// Register the SQLite driver with database/sql.
 	_ "modernc.org/sqlite"
 )
 

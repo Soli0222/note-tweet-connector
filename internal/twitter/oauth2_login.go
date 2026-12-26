@@ -13,16 +13,21 @@ import (
 )
 
 const (
+	// OAuth2Scope contains the scopes requested for posting, reading the stream, and refreshing access.
 	OAuth2Scope         = "tweet.read tweet.write users.read media.write offline.access"
 	oauth2LoginTokenTTL = 5 * time.Minute
 )
 
 var (
+	// OAuth2AuthorizeEndpoint is the Twitter endpoint users visit to grant access.
 	OAuth2AuthorizeEndpoint = "https://twitter.com/i/oauth2/authorize"
-	ErrInvalidLoginAuth     = errors.New("invalid twitter OAuth 2.0 login auth token")
-	ErrInvalidOAuth2State   = errors.New("invalid twitter OAuth 2.0 state")
+	// ErrInvalidLoginAuth indicates an unknown, expired, or already used login token.
+	ErrInvalidLoginAuth = errors.New("invalid twitter OAuth 2.0 login auth token")
+	// ErrInvalidOAuth2State indicates an unknown, expired, or already used callback state.
+	ErrInvalidOAuth2State = errors.New("invalid twitter OAuth 2.0 state")
 )
 
+// OAuth2LoginManager tracks temporary login links and OAuth callback state.
 type OAuth2LoginManager struct {
 	mu           sync.Mutex
 	tokenManager *TokenManager
@@ -39,6 +44,7 @@ type oauth2LoginState struct {
 	expiresAt    time.Time
 }
 
+// NewOAuth2LoginManager validates the client and redirect configuration before creating a login manager.
 func NewOAuth2LoginManager(tokenManager *TokenManager, cfg OAuth2Config) (*OAuth2LoginManager, error) {
 	if tokenManager == nil {
 		return nil, fmt.Errorf("twitter OAuth 2.0 token manager is nil")
@@ -68,6 +74,7 @@ func NewOAuth2LoginManager(tokenManager *TokenManager, cfg OAuth2Config) (*OAuth
 	}, nil
 }
 
+// IssueLoginURL returns an existing unexpired login link or issues a new one with its expiry.
 func (m *OAuth2LoginManager) IssueLoginURL() (string, time.Time, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -88,6 +95,7 @@ func (m *OAuth2LoginManager) IssueLoginURL() (string, time.Time, error) {
 	return m.loginURLForToken(token), expiresAt, nil
 }
 
+// BeginLogin consumes a one-time login token and returns the Twitter authorization URL.
 func (m *OAuth2LoginManager) BeginLogin(authToken string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -134,6 +142,7 @@ func (m *OAuth2LoginManager) BeginLogin(authToken string) (string, error) {
 	return authorizeURL.String(), nil
 }
 
+// CompleteLogin consumes callback state and exchanges the authorization code for tokens.
 func (m *OAuth2LoginManager) CompleteLogin(ctx context.Context, state, code string) error {
 	m.mu.Lock()
 	now := m.now()
@@ -151,6 +160,7 @@ func (m *OAuth2LoginManager) CompleteLogin(ctx context.Context, state, code stri
 	return m.tokenManager.ExchangeAuthorizationCode(ctx, code, loginState.codeVerifier)
 }
 
+// CancelLogin discards outstanding callback state without exchanging a code.
 func (m *OAuth2LoginManager) CancelLogin(state string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

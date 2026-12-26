@@ -1,3 +1,4 @@
+// Package twitter posts Tweets, uploads media, and consumes the Twitter filtered stream.
 package twitter
 
 import (
@@ -23,7 +24,9 @@ const (
 )
 
 var (
+	// ManageTweetEndpoint is the Twitter API URL used to create Tweets.
 	ManageTweetEndpoint = "https://api.twitter.com/2/tweets"
+	// UploadMediaEndpoint accepts both simple and chunked Twitter media uploads.
 	UploadMediaEndpoint = "https://api.x.com/2/media/upload"
 )
 
@@ -32,6 +35,7 @@ var httpClient = &http.Client{
 	Timeout: 30 * time.Second,
 }
 
+// UploadMediaResponse is the Twitter media upload or status response.
 type UploadMediaResponse struct {
 	Data struct {
 		ID             string          `json:"id"`
@@ -40,6 +44,7 @@ type UploadMediaResponse struct {
 	} `json:"data"`
 }
 
+// ProcessingInfo holds the state, suggested polling delay, and error returned by Twitter.
 type ProcessingInfo struct {
 	State          string `json:"state"`
 	CheckAfterSecs int    `json:"check_after_secs"`
@@ -50,12 +55,14 @@ type ProcessingInfo struct {
 	} `json:"error"`
 }
 
+// PostOptions holds the Tweet text, optional media URLs, and optional quoted Tweet ID.
 type PostOptions struct {
 	Text         string
 	MediaURLs    []string
 	QuoteTweetID string
 }
 
+// APIError reports a Twitter API failure with its operation and available response details.
 type APIError struct {
 	Operation   string
 	Command     string
@@ -97,6 +104,7 @@ func (e *APIError) Unwrap() error {
 	return e.Err
 }
 
+// Config sets the Tweet credentials and the allowed Misskey media host.
 type Config struct {
 	OAuth2ClientID    string
 	OAuth2RedirectURL string
@@ -164,10 +172,12 @@ func PostWithMedia(ctx context.Context, text string, fileURLs []string) (string,
 	return PostWithOptionsConfig(ctx, Config{}, PostOptions{Text: text, MediaURLs: fileURLs})
 }
 
+// PostWithOptions posts a Tweet with media or quote options using environment configuration.
 func PostWithOptions(ctx context.Context, options PostOptions) (string, error) {
 	return PostWithOptionsConfig(ctx, Config{}, options)
 }
 
+// PostWithOptionsConfig uploads any media before posting the Tweet with the supplied configuration.
 func PostWithOptionsConfig(ctx context.Context, cfg Config, options PostOptions) (string, error) {
 	if err := cfg.validate(); err != nil {
 		slog.Error("Error loading Twitter OAuth 2.0 token source", slog.Any("error", err))
@@ -338,6 +348,10 @@ func uploadMediaFromURL(ctx context.Context, cfg Config, fileURL string) (string
 		return simpleMediaUpload(ctx, tokenSource, mediaType, mediaCategory, mediaBytes)
 	}
 
+	return chunkedMediaUpload(ctx, tokenSource, mediaType, mediaCategory, mediaBytes)
+}
+
+func chunkedMediaUpload(ctx context.Context, tokenSource BearerTokenSource, mediaType, mediaCategory string, mediaBytes []byte) (string, error) {
 	mediaID, err := initMediaUpload(ctx, tokenSource, mediaType, mediaCategory, len(mediaBytes))
 	if err != nil {
 		return "", err
@@ -389,52 +403,7 @@ func postMediaJSON(ctx context.Context, tokenSource BearerTokenSource, body map[
 		return err
 	}
 
-	var respBytes []byte
-	for attempt := 0; attempt < 2; attempt++ {
-		bearerToken, err := tokenSource.BearerToken(ctx)
-		if err != nil {
-			return err
-		}
-
-		uploadReq, err := http.NewRequestWithContext(ctx, http.MethodPost, UploadMediaEndpoint, bytes.NewReader(bodyBytes))
-		if err != nil {
-			return err
-		}
-		uploadReq.Header.Set("Authorization", "Bearer "+bearerToken)
-		uploadReq.Header.Set("Content-Type", "application/json")
-
-		uploadResp, err := httpClient.Do(uploadReq)
-		if err != nil {
-			return err
-		}
-		respBytes, err = io.ReadAll(uploadResp.Body)
-		_ = uploadResp.Body.Close()
-		if err != nil {
-			return err
-		}
-
-		if uploadResp.StatusCode == http.StatusUnauthorized && attempt == 0 {
-			refresher, ok := tokenSource.(ForceRefreshBearerTokenSource)
-			if ok {
-				if err := refresher.Refresh(ctx); err != nil {
-					return err
-				}
-				continue
-			}
-		}
-		if uploadResp.StatusCode < http.StatusOK || uploadResp.StatusCode >= http.StatusMultipleChoices {
-			return mediaUploadRequestError("", uploadResp.StatusCode, respBytes)
-		}
-		break
-	}
-
-	if responseBody == nil || len(respBytes) == 0 {
-		return nil
-	}
-	if err := json.Unmarshal(respBytes, responseBody); err != nil {
-		return fmt.Errorf("failed to parse media upload response: %w", err)
-	}
-	return nil
+	return postMedia(ctx, tokenSource, bodyBytes, "application/json", "", responseBody)
 }
 
 func initMediaUpload(ctx context.Context, tokenSource BearerTokenSource, mediaType, mediaCategory string, totalBytes int) (string, error) {
@@ -494,33 +463,9 @@ func waitForMediaProcessing(ctx context.Context, tokenSource BearerTokenSource, 
 			wait = time.Second
 		}
 
-		var respBytes []byte
-		var statusCode int
-		var err error
-		for attempt := 0; attempt < 2; attempt++ {
-			timer := time.NewTimer(wait)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return ctx.Err()
-			case <-timer.C:
-			}
-
-			statusCode, respBytes, err = getMediaUploadStatus(ctx, tokenSource, mediaID)
-			if err != nil {
-				return err
-			}
-			if statusCode == http.StatusUnauthorized && attempt == 0 {
-				refresher, ok := tokenSource.(ForceRefreshBearerTokenSource)
-				if ok {
-					if err := refresher.Refresh(ctx); err != nil {
-						return err
-					}
-					wait = 0
-					continue
-				}
-			}
-			break
+		statusCode, respBytes, err := pollMediaUploadStatus(ctx, tokenSource, mediaID, wait)
+		if err != nil {
+			return err
 		}
 		if statusCode < http.StatusOK || statusCode >= http.StatusMultipleChoices {
 			return fmt.Errorf("media STATUS failed with status %d: %s", statusCode, string(respBytes))
@@ -537,6 +482,38 @@ func waitForMediaProcessing(ctx context.Context, tokenSource BearerTokenSource, 
 	}
 
 	return fmt.Errorf("media processing did not complete after %d polls", maxMediaStatusPolls)
+}
+
+func pollMediaUploadStatus(ctx context.Context, tokenSource BearerTokenSource, mediaID string, wait time.Duration) (int, []byte, error) {
+	var respBytes []byte
+	var statusCode int
+	var err error
+	for attempt := 0; attempt < 2; attempt++ {
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return 0, nil, ctx.Err()
+		case <-timer.C:
+		}
+
+		statusCode, respBytes, err = getMediaUploadStatus(ctx, tokenSource, mediaID)
+		if err != nil {
+			return 0, nil, err
+		}
+		if statusCode == http.StatusUnauthorized && attempt == 0 {
+			refresher, ok := tokenSource.(ForceRefreshBearerTokenSource)
+			if ok {
+				if err := refresher.Refresh(ctx); err != nil {
+					return 0, nil, err
+				}
+				wait = 0
+				continue
+			}
+		}
+		break
+	}
+	return statusCode, respBytes, nil
 }
 
 func getMediaUploadStatus(ctx context.Context, tokenSource BearerTokenSource, mediaID string) (int, []byte, error) {
@@ -587,9 +564,10 @@ func postMediaForm(ctx context.Context, tokenSource BearerTokenSource, fields ma
 		return err
 	}
 
-	bodyBytes := bodyBuffer.Bytes()
-	contentType := writer.FormDataContentType()
+	return postMedia(ctx, tokenSource, bodyBuffer.Bytes(), writer.FormDataContentType(), fields["command"], responseBody)
+}
 
+func postMedia(ctx context.Context, tokenSource BearerTokenSource, bodyBytes []byte, contentType, command string, responseBody interface{}) error {
 	var respBytes []byte
 	for attempt := 0; attempt < 2; attempt++ {
 		bearerToken, err := tokenSource.BearerToken(ctx)
@@ -624,7 +602,7 @@ func postMediaForm(ctx context.Context, tokenSource BearerTokenSource, fields ma
 			}
 		}
 		if uploadResp.StatusCode < http.StatusOK || uploadResp.StatusCode >= http.StatusMultipleChoices {
-			return mediaUploadRequestError(fields["command"], uploadResp.StatusCode, respBytes)
+			return mediaUploadRequestError(command, uploadResp.StatusCode, respBytes)
 		}
 		break
 	}

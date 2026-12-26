@@ -83,7 +83,7 @@ func TestTokenManagerRefreshesWithoutBootstrapAccessToken(t *testing.T) {
 
 func TestTokenManagerUsesFreshStoredAccessToken(t *testing.T) {
 	ctx := context.Background()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 		t.Fatal("refresh endpoint should not be called")
 	}))
 	defer server.Close()
@@ -122,7 +122,7 @@ func TestTokenManagerUsesFreshStoredAccessToken(t *testing.T) {
 func TestTokenManagerConcurrentRefreshOnlyOnce(t *testing.T) {
 	ctx := context.Background()
 	var refreshRequests int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		atomic.AddInt32(&refreshRequests, 1)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"token_type":"bearer","expires_in":3600,"access_token":"access-2","refresh_token":"refresh-2"}`))
@@ -217,7 +217,7 @@ func TestPostMediaFormRefreshesAndRetriesOnUnauthorized(t *testing.T) {
 func TestPostMediaFormForbiddenErrorIncludesUploadContext(t *testing.T) {
 	ctx := context.Background()
 	source := StaticBearerTokenSource{Token: "access-token"}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte(`{"title":"Forbidden","detail":"Forbidden"}`))
 	}))
@@ -240,7 +240,7 @@ func TestPostMediaFormForbiddenErrorIncludesUploadContext(t *testing.T) {
 
 func TestTokenManagerRedactsKnownTokensFromRefreshErrors(t *testing.T) {
 	ctx := context.Background()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, `invalid refresh-1 and access-1`, http.StatusBadRequest)
 	}))
 	defer server.Close()
@@ -397,6 +397,15 @@ func TestOAuth2LoginManagerIssuesLoginAndAuthorizeURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BeginLogin() error = %v", err)
 	}
+	checkOAuth2AuthorizeURL(t, authorizeURL)
+
+	if _, err := loginManager.BeginLogin(parsedLoginURL.Query().Get("auth")); !errors.Is(err, ErrInvalidLoginAuth) {
+		t.Fatalf("BeginLogin() reused auth error = %v, want ErrInvalidLoginAuth", err)
+	}
+}
+
+func checkOAuth2AuthorizeURL(t *testing.T, authorizeURL string) {
+	t.Helper()
 	parsedAuthorizeURL, err := url.Parse(authorizeURL)
 	if err != nil {
 		t.Fatalf("Parse(authorizeURL) error = %v", err)
@@ -420,10 +429,6 @@ func TestOAuth2LoginManagerIssuesLoginAndAuthorizeURL(t *testing.T) {
 	if got := q.Get("code_challenge_method"); got != "S256" {
 		t.Fatalf("code_challenge_method = %q, want S256", got)
 	}
-
-	if _, err := loginManager.BeginLogin(parsedLoginURL.Query().Get("auth")); !errors.Is(err, ErrInvalidLoginAuth) {
-		t.Fatalf("BeginLogin() reused auth error = %v, want ErrInvalidLoginAuth", err)
-	}
 }
 
 type recordingTokenSource struct {
@@ -431,11 +436,11 @@ type recordingTokenSource struct {
 	refreshes int
 }
 
-func (s *recordingTokenSource) BearerToken(ctx context.Context) (string, error) {
+func (s *recordingTokenSource) BearerToken(_ context.Context) (string, error) {
 	return s.token, nil
 }
 
-func (s *recordingTokenSource) Refresh(ctx context.Context) error {
+func (s *recordingTokenSource) Refresh(_ context.Context) error {
 	s.refreshes++
 	s.token = "new-token"
 	return nil

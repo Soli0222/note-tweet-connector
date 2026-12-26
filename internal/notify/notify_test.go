@@ -54,7 +54,7 @@ func TestDiscordNotifierSendsEmbed(t *testing.T) {
 }
 
 func TestDiscordNotifierNon2xxDoesNotLeakWebhookURL(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "bad webhook", http.StatusBadRequest)
 	}))
 	defer server.Close()
@@ -84,7 +84,7 @@ func TestNoopNotifier(t *testing.T) {
 
 func TestDedupeNotifierSuppressesWithinWindow(t *testing.T) {
 	var calls int32
-	notifier := NewDedupeNotifier(notifierFunc(func(ctx context.Context, event Event) error {
+	notifier := NewDedupeNotifier(notifierFunc(func(_ context.Context, _ Event) error {
 		atomic.AddInt32(&calls, 1)
 		return nil
 	}), time.Hour)

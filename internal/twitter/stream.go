@@ -21,17 +21,22 @@ const (
 )
 
 var (
-	FilteredStreamEndpoint      = "https://api.x.com/2/tweets/search/stream"
+	// FilteredStreamEndpoint is the default URL for consuming the Twitter filtered stream.
+	FilteredStreamEndpoint = "https://api.x.com/2/tweets/search/stream"
+	// FilteredStreamRulesEndpoint is the default URL for managing stream rules.
 	FilteredStreamRulesEndpoint = "https://api.x.com/2/tweets/search/stream/rules"
-	ErrStreamKeepAliveTimeout   = errors.New("twitter stream keep-alive timeout")
+	// ErrStreamKeepAliveTimeout indicates that the stream stopped sending data.
+	ErrStreamKeepAliveTimeout = errors.New("twitter stream keep-alive timeout")
 )
 
+// StreamRule is a Twitter filter with an ID, query value, and management tag.
 type StreamRule struct {
 	ID    string `json:"id"`
 	Value string `json:"value"`
 	Tag   string `json:"tag"`
 }
 
+// StreamClient manages filtered stream rules and consumes the matching Tweets.
 type StreamClient struct {
 	BearerTokenSource BearerTokenSource
 	HTTPClient        *http.Client
@@ -42,6 +47,7 @@ type StreamClient struct {
 	OnConnect         func()
 }
 
+// StreamHTTPError reports the HTTP status and response body of a failed stream request.
 type StreamHTTPError struct {
 	StatusCode int
 	Body       string
@@ -54,6 +60,7 @@ func (e *StreamHTTPError) Error() string {
 	return fmt.Sprintf("twitter stream request failed with status %d: %s", e.StatusCode, e.Body)
 }
 
+// StreamRateLimitError includes the retry time when Twitter returns rate-limit metadata.
 type StreamRateLimitError struct {
 	StatusCode int
 	ResetAt    time.Time
@@ -67,6 +74,7 @@ func (e *StreamRateLimitError) Error() string {
 	return fmt.Sprintf("twitter stream rate limited with status %d until %s: %s", e.StatusCode, e.ResetAt.Format(time.RFC3339), e.Body)
 }
 
+// DefaultStreamRule matches Tweets from the named account while excluding replies.
 func DefaultStreamRule(username string) string {
 	if username == "" {
 		return ""
@@ -74,10 +82,12 @@ func DefaultStreamRule(username string) string {
 	return "from:" + username + " -is:reply"
 }
 
+// DefaultStreamRuleTag identifies rules managed by this connector.
 func DefaultStreamRuleTag() string {
 	return defaultStreamRuleTag
 }
 
+// NewStreamClient sets default endpoints and keep-alive handling for the Twitter filtered stream.
 func NewStreamClient(source BearerTokenSource) *StreamClient {
 	return &StreamClient{
 		BearerTokenSource: source,
@@ -89,6 +99,7 @@ func NewStreamClient(source BearerTokenSource) *StreamClient {
 	}
 }
 
+// EnsureRule replaces stale rules with the same tag without touching rules with other tags.
 func (c *StreamClient) EnsureRule(ctx context.Context, value, tag string) error {
 	if value == "" {
 		return fmt.Errorf("twitter stream rule is not configured")
@@ -125,6 +136,7 @@ func (c *StreamClient) EnsureRule(ctx context.Context, value, tag string) error 
 	return c.AddRule(ctx, value, tag)
 }
 
+// ListRules fetches the current filtered stream rules from Twitter.
 func (c *StreamClient) ListRules(ctx context.Context) ([]StreamRule, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.rulesEndpoint(), nil)
 	if err != nil {
@@ -143,6 +155,7 @@ func (c *StreamClient) ListRules(ctx context.Context) ([]StreamRule, error) {
 	return listResp.Data, nil
 }
 
+// AddRule registers a filtered stream rule with its management tag.
 func (c *StreamClient) AddRule(ctx context.Context, value, tag string) error {
 	body, err := json.Marshal(map[string][]map[string]string{
 		"add": {{
@@ -162,6 +175,7 @@ func (c *StreamClient) AddRule(ctx context.Context, value, tag string) error {
 	return err
 }
 
+// DeleteRules removes the specified filtered stream rules by ID.
 func (c *StreamClient) DeleteRules(ctx context.Context, ids []string) error {
 	if len(ids) == 0 {
 		return nil
@@ -181,6 +195,7 @@ func (c *StreamClient) DeleteRules(ctx context.Context, ids []string) error {
 	return err
 }
 
+// Consume reads the filtered stream and passes Tweet lines to the provided handler.
 func (c *StreamClient) Consume(ctx context.Context, handleLine func(context.Context, []byte) error) error {
 	readCtx, cancel := context.WithCancel(ctx)
 	defer cancel()

@@ -1,3 +1,4 @@
+// Package tracker stores mappings between Misskey notes and Tweets to prevent cross-post loops.
 package tracker
 
 import (
@@ -35,6 +36,7 @@ type MemoryCrossPostTracker struct {
 	retention       time.Duration
 }
 
+// Directions identify which service was the source of a cross-post.
 const (
 	DirectionMisskeyToTweet = "misskey_to_tweet"
 	DirectionTweetToMisskey = "tweet_to_misskey"

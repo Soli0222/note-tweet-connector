@@ -21,7 +21,7 @@ func TestNote2TweetNotifiesTwitterPostFailure(t *testing.T) {
 
 	oldPost := postTweet
 	defer func() { postTweet = oldPost }()
-	postTweet = func(ctx context.Context, text string) (string, error) {
+	postTweet = func(_ context.Context, _ string) (string, error) {
 		return "", &twitter.APIError{
 			Operation:   "POST request",
 			StatusCode:  403,
@@ -59,7 +59,7 @@ func TestNote2TweetNotifiesTwitterMediaUploadFailure(t *testing.T) {
 
 	oldPostWithMedia := postTweetWithMedia
 	defer func() { postTweetWithMedia = oldPostWithMedia }()
-	postTweetWithMedia = func(ctx context.Context, text string, fileURLs []string) (string, error) {
+	postTweetWithMedia = func(_ context.Context, _ string, _ []string) (string, error) {
 		return "", &twitter.APIError{
 			Operation:   "media upload",
 			Command:     "INIT",
@@ -100,7 +100,7 @@ func TestTweet2NoteNotifiesMisskeyCreateFailure(t *testing.T) {
 
 	oldCreate := createMisskeyNoteWithOptions
 	defer func() { createMisskeyNoteWithOptions = oldCreate }()
-	createMisskeyNoteWithOptions = func(ctx context.Context, host, token string, options misskey.CreateNoteOptions) (string, error) {
+	createMisskeyNoteWithOptions = func(_ context.Context, _, _ string, _ misskey.CreateNoteOptions) (string, error) {
 		return "", &misskey.APIError{
 			Operation:   "create note",
 			StatusCode:  500,
@@ -138,7 +138,7 @@ func TestTweet2NoteNotifiesMisskeyDriveUploadFailure(t *testing.T) {
 
 	oldUpload := uploadMisskeyDriveFileFromURL
 	defer func() { uploadMisskeyDriveFileFromURL = oldUpload }()
-	uploadMisskeyDriveFileFromURL = func(ctx context.Context, host, token, fileURL string, allowedHosts []string) (string, error) {
+	uploadMisskeyDriveFileFromURL = func(_ context.Context, _, _, _ string, _ []string) (string, error) {
 		return "", &misskey.APIError{
 			Operation:   "upload drive file",
 			StatusCode:  502,
@@ -180,7 +180,7 @@ func TestNotificationFailureDoesNotReplaceOriginalError(t *testing.T) {
 
 	oldPost := postTweet
 	defer func() { postTweet = oldPost }()
-	postTweet = func(ctx context.Context, text string) (string, error) {
+	postTweet = func(_ context.Context, _ string) (string, error) {
 		return "", wantErr
 	}
 
@@ -204,7 +204,7 @@ type recordingNotifier struct {
 	events []notify.Event
 }
 
-func (n *recordingNotifier) Notify(ctx context.Context, event notify.Event) error {
+func (n *recordingNotifier) Notify(_ context.Context, event notify.Event) error {
 	n.events = append(n.events, event)
 	return nil
 }
@@ -219,7 +219,7 @@ func (n *recordingNotifier) singleEvent(t *testing.T) notify.Event {
 
 type failingNotifier struct{}
 
-func (failingNotifier) Notify(ctx context.Context, event notify.Event) error {
+func (failingNotifier) Notify(_ context.Context, _ notify.Event) error {
 	return errors.New("discord unavailable")
 }
 

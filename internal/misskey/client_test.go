@@ -177,7 +177,7 @@ func TestValidateTwitterMediaURL(t *testing.T) {
 }
 
 func TestUploadDriveFileFromURLRejectsNonImage(t *testing.T) {
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
 		_, _ = w.Write([]byte("not image"))
 	}))

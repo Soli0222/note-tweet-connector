@@ -55,10 +55,12 @@ type payloadNoteData struct {
 	} `json:"body"`
 }
 
+// Note2TweetHandler handles a Misskey webhook using the default client configuration.
 func Note2TweetHandler(ctx context.Context, data []byte, crossPostTracker tracker.CrossPostTracker, m *metrics.Metrics) error {
 	return Note2TweetHandlerWithConfig(ctx, Config{}, data, crossPostTracker, m)
 }
 
+// Note2TweetHandlerWithConfig cross-posts an eligible Misskey note with the supplied configuration.
 func Note2TweetHandlerWithConfig(ctx context.Context, cfg Config, data []byte, crossPostTracker tracker.CrossPostTracker, m *metrics.Metrics) error {
 	m.Note2TweetTotal.Inc()
 
@@ -70,58 +72,8 @@ func Note2TweetHandlerWithConfig(ctx context.Context, cfg Config, data []byte, c
 	}
 
 	noteID := payload.Body.Note.ID
-	if noteID == "" {
-		slog.Warn("Note ID is missing, skipping")
-		m.Note2TweetSkipped.WithLabelValues("missing_id").Inc()
-		return nil
-	}
-
-	tracked, err := crossPostTracker.HasMisskeyNote(ctx, noteID)
-	if err != nil {
-		slog.Error("Failed to check cross-post tracker",
-			slog.String("note_id", noteID),
-			slog.Any("error", err))
-		m.Note2TweetErrors.Inc()
+	if skip, err := skipNoteForTweet(ctx, payload, crossPostTracker, m); skip || err != nil {
 		return err
-	}
-	if tracked {
-		slog.Info("Known cross-posted note, skipping",
-			slog.String("note_id", noteID))
-		m.Note2TweetSkipped.WithLabelValues("crosspost").Inc()
-		m.TrackerDuplicatesHit.Inc()
-		return nil
-	}
-
-	if payload.Body.Note.Visibility != "public" {
-		slog.Info("Note is not public, skipping",
-			slog.String("note_id", noteID),
-			slog.String("visibility", payload.Body.Note.Visibility))
-		m.Note2TweetSkipped.WithLabelValues("not_public").Inc()
-		return nil
-	}
-
-	if payload.Body.Note.LocalOnly {
-		slog.Info("Note is local only, skipping",
-			slog.String("note_id", noteID),
-			slog.Bool("local_only", payload.Body.Note.LocalOnly))
-		m.Note2TweetSkipped.WithLabelValues("local_only").Inc()
-		return nil
-	}
-
-	if replyID := noteReplyID(payload); replyID != "" {
-		slog.Info("Note is a reply, skipping",
-			slog.String("note_id", noteID),
-			slog.String("reply_id", replyID))
-		m.Note2TweetSkipped.WithLabelValues("reply").Inc()
-		return nil
-	}
-
-	if renoteID := noteRenoteID(payload); renoteID != "" && !isOwnQuoteRenote(payload) {
-		slog.Info("Note is a renote, skipping",
-			slog.String("note_id", noteID),
-			slog.String("renote_id", renoteID))
-		m.Note2TweetSkipped.WithLabelValues("renote").Inc()
-		return nil
 	}
 
 	noteText := payload.Body.Note.Text
@@ -167,34 +119,13 @@ func Note2TweetHandlerWithConfig(ctx context.Context, cfg Config, data []byte, c
 		return nil
 	}
 
-	var fileURLs []string
-	for _, f := range payload.Body.Note.Files {
-		if m, ok := f.(map[string]interface{}); ok {
-			typeStr, _ := m["type"].(string)
-			if !strings.Contains(typeStr, "image") {
-				continue
-			}
-			if urlStr, ok := m["url"].(string); ok {
-				fileURLs = append(fileURLs, urlStr)
-			}
-		}
-	}
+	fileURLs := noteImageURLs(payload)
 
-	var tweetID string
-	options := twitter.PostOptions{
+	tweetID, err := postNoteTweet(ctx, cfg.Twitter, twitter.PostOptions{
 		Text:         noteText,
 		MediaURLs:    fileURLs,
 		QuoteTweetID: quoteTweetID,
-	}
-	if cfg.Twitter != (twitter.Config{}) {
-		tweetID, err = twitter.PostWithOptionsConfig(ctx, cfg.Twitter, options)
-	} else if quoteTweetID != "" {
-		tweetID, err = postTweetWithOptions(ctx, options)
-	} else if len(fileURLs) == 0 {
-		tweetID, err = postTweet(ctx, options.Text)
-	} else {
-		tweetID, err = postTweetWithMedia(ctx, options.Text, options.MediaURLs)
-	}
+	})
 
 	if err == nil {
 		if tweetID == "" {
@@ -228,6 +159,93 @@ func Note2TweetHandlerWithConfig(ctx context.Context, cfg Config, data []byte, c
 	}
 
 	return nil
+}
+
+func skipNoteForTweet(ctx context.Context, payload *payloadNoteData, crossPostTracker tracker.CrossPostTracker, m *metrics.Metrics) (bool, error) {
+	noteID := payload.Body.Note.ID
+	if noteID == "" {
+		slog.Warn("Note ID is missing, skipping")
+		m.Note2TweetSkipped.WithLabelValues("missing_id").Inc()
+		return true, nil
+	}
+
+	tracked, err := crossPostTracker.HasMisskeyNote(ctx, noteID)
+	if err != nil {
+		slog.Error("Failed to check cross-post tracker",
+			slog.String("note_id", noteID),
+			slog.Any("error", err))
+		m.Note2TweetErrors.Inc()
+		return false, err
+	}
+	if tracked {
+		slog.Info("Known cross-posted note, skipping",
+			slog.String("note_id", noteID))
+		m.Note2TweetSkipped.WithLabelValues("crosspost").Inc()
+		m.TrackerDuplicatesHit.Inc()
+		return true, nil
+	}
+
+	if payload.Body.Note.Visibility != "public" {
+		slog.Info("Note is not public, skipping",
+			slog.String("note_id", noteID),
+			slog.String("visibility", payload.Body.Note.Visibility))
+		m.Note2TweetSkipped.WithLabelValues("not_public").Inc()
+		return true, nil
+	}
+
+	if payload.Body.Note.LocalOnly {
+		slog.Info("Note is local only, skipping",
+			slog.String("note_id", noteID),
+			slog.Bool("local_only", payload.Body.Note.LocalOnly))
+		m.Note2TweetSkipped.WithLabelValues("local_only").Inc()
+		return true, nil
+	}
+
+	if replyID := noteReplyID(payload); replyID != "" {
+		slog.Info("Note is a reply, skipping",
+			slog.String("note_id", noteID),
+			slog.String("reply_id", replyID))
+		m.Note2TweetSkipped.WithLabelValues("reply").Inc()
+		return true, nil
+	}
+
+	if renoteID := noteRenoteID(payload); renoteID != "" && !isOwnQuoteRenote(payload) {
+		slog.Info("Note is a renote, skipping",
+			slog.String("note_id", noteID),
+			slog.String("renote_id", renoteID))
+		m.Note2TweetSkipped.WithLabelValues("renote").Inc()
+		return true, nil
+	}
+	return false, nil
+}
+
+func noteImageURLs(payload *payloadNoteData) []string {
+	var fileURLs []string
+	for _, f := range payload.Body.Note.Files {
+		if m, ok := f.(map[string]interface{}); ok {
+			typeStr, _ := m["type"].(string)
+			if !strings.Contains(typeStr, "image") {
+				continue
+			}
+			if urlStr, ok := m["url"].(string); ok {
+				fileURLs = append(fileURLs, urlStr)
+			}
+		}
+	}
+	return fileURLs
+}
+
+func postNoteTweet(ctx context.Context, cfg twitter.Config, options twitter.PostOptions) (string, error) {
+	if cfg != (twitter.Config{}) {
+		return twitter.PostWithOptionsConfig(ctx, cfg, options)
+	}
+	if options.QuoteTweetID != "" {
+		return postTweetWithOptions(ctx, options)
+	}
+	if len(options.MediaURLs) == 0 {
+		return postTweet(ctx, options.Text)
+	}
+	return postTweetWithMedia(ctx, options.Text, options.MediaURLs)
 }
 
 func noteReplyID(payload *payloadNoteData) string {
