@@ -275,6 +275,8 @@ from:${TWITTER_USERNAME} -is:reply
 
 ## 開発
 
+release PRの作成と週次マージは、`repo-baseline` topicを対象に `Soli0222/repo-baseline` の専用release Appが集中実行します。このリポジトリのrelease pipelineはApp鍵を使わず、`GITHUB_TOKEN`でReleaseを作成し、同じrunの後続jobでimageとHelm chartを公開します。
+
 ```bash
 go test ./...
 golangci-lint run
