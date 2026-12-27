@@ -1,6 +1,6 @@
 # note-tweet-connector
 
-![Version: 2.3.12](https://img.shields.io/badge/Version-2.3.12-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 3.4.11](https://img.shields.io/badge/AppVersion-3.4.11-informational?style=flat-square)
+![Version: 2.4.0](https://img.shields.io/badge/Version-2.4.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 3.4.11](https://img.shields.io/badge/AppVersion-3.4.11-informational?style=flat-square)
 
 A Helm chart for the Note Tweet Connector
 
