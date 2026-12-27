@@ -1,8 +1,12 @@
 # note-tweet-connector
 
-![Version: 2.2.0](https://img.shields.io/badge/Version-2.2.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 3.2.0](https://img.shields.io/badge/AppVersion-3.2.0-informational?style=flat-square)
+![Version: 2.3.12](https://img.shields.io/badge/Version-2.3.12-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 3.4.11](https://img.shields.io/badge/AppVersion-3.4.11-informational?style=flat-square)
 
 A Helm chart for the Note Tweet Connector
+
+## Source Code
+
+* <https://github.com/Soli0222/note-tweet-connector>
 
 ## Values
 
@@ -23,6 +27,7 @@ A Helm chart for the Note Tweet Connector
 | args.twitterTokenStorePath | string | `"/app/data/twitter_oauth2_token.json"` |  |
 | args.twitterUsername | string | `""` |  |
 | args.writeTimeout | string | `"15s"` |  |
+| automountServiceAccountToken | bool | `false` |  |
 | discord.enabled | bool | `false` |  |
 | discord.errorDedupeWindow | string | `"10m"` |  |
 | discord.notifyTimeout | string | `"5s"` |  |
@@ -89,6 +94,7 @@ A Helm chart for the Note Tweet Connector
 | podAnnotations | object | `{}` |  |
 | podLabels | object | `{}` |  |
 | podSecurityContext.fsGroup | int | `10001` |  |
+| podSecurityContext.seccompProfile.type | string | `"RuntimeDefault"` |  |
 | readinessProbe.failureThreshold | int | `3` |  |
 | readinessProbe.httpGet.path | string | `"/healthz"` |  |
 | readinessProbe.httpGet.port | string | `"http"` |  |
@@ -113,6 +119,9 @@ A Helm chart for the Note Tweet Connector
 | secrets.env[6].key | string | `"DISCORD_WEBHOOK_URL"` |  |
 | secrets.env[6].name | string | `"DISCORD_WEBHOOK_URL"` |  |
 | secrets.secretName | string | `""` |  |
+| securityContext.allowPrivilegeEscalation | bool | `false` |  |
+| securityContext.capabilities.drop[0] | string | `"ALL"` |  |
+| securityContext.readOnlyRootFilesystem | bool | `true` |  |
 | securityContext.runAsNonRoot | bool | `true` |  |
 | securityContext.runAsUser | int | `10001` |  |
 | service.port | int | `8080` |  |

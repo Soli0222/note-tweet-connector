@@ -178,6 +178,8 @@ CrossPostTrackerのsqlite DBはコンテナ内の`/app/data/tracker.sqlite`に�
 
 Helm Chartはこのリポジトリの `charts/note-tweet-connector/` にあり、`oci://ghcr.io/soli0222/charts` へ publish されています。
 
+Helm ではルートファイルシステムを読み取り専用にし、SQLite DB と OAuth トークンは書き込み可能な `/app/data` に保存します。`persistence.enabled=false` にすると保存先は Pod の `emptyDir` になり、Pod を再作成するとデータは失われます。保存先を変更する場合は、両方のパスを `persistence.mountPath` 配下に置いてください。
+
 ```bash
 helm install note-tweet-connector oci://ghcr.io/soli0222/charts/note-tweet-connector -f values.yaml
 ```
@@ -216,7 +218,7 @@ from:${TWITTER_USERNAME} -is:reply
 - 自分自身のノートを引用した引用renoteで、引用元note IDに対応するtweet IDがTrackerにある場合は、Twitterの引用Tweetとして投稿します。
 - `RT @`で始まるノートは転送ループ抑止のためスキップします。
 - CW付きノートはCW、本文長に応じたマスク、元ノートURLをTweet本文にします。
-- 画像ファイルは最大4件までTwitterへアップロードします。取得元URLはHTTPSかつ`-misskey-media-host`と一致する必要があります。
+- 画像ファイルは最大4件までTwitterへアップロードします。取得元URLはHTTPSかつ`-misskey-media-host`と一致する必要があり、リダイレクトを返さずにメディアを配信する必要があります。
 
 ### TwitterからMisskey
 
@@ -227,7 +229,7 @@ from:${TWITTER_USERNAME} -is:reply
 - `referenced_tweets.type == "replied_to"`があるリプライtweetはスキップします。
 - `RN [at]`で始まるtweetは転送ループ抑止のためスキップします。
 - `RT @`で始まるtweetは元tweet URLを本文末尾に追記します。リツイートの場合、画像はMisskey Driveへアップロードしません。Filtered Stream ruleではretweetを除外しません。
-- 通常のtweetのphotoメディアは最大4件までMisskey Driveへアップロードし、ノートに添付します。取得元URLはHTTPSかつ`-twitter-media-hosts`に含まれる必要があります。
+- 通常のtweetのphotoメディアは最大4件までMisskey Driveへアップロードし、ノートに添付します。取得元URLはHTTPSかつ`-twitter-media-hosts`に含まれ、リダイレクトを返さずにメディアを配信する必要があります。
 - 同一作者の引用tweetで、引用元tweet IDに対応するMisskey note IDがTrackerにある場合は、Misskeyのrenoteとして作成します。
 
 ## エンドポイント

@@ -24,16 +24,21 @@ serviceAccount:
   # If not set and create is true, a name is generated using the fullname template
   name: ""
 
+automountServiceAccountToken: false
+
 # Pod security context
 podSecurityContext:
   fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
 
 # Container security context
 securityContext:
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
   runAsNonRoot: true
   runAsUser: 10001
 
@@ -85,7 +90,7 @@ discord:
   # Duration to suppress duplicate Discord error notifications.
   errorDedupeWindow: "10m"
 
-# CrossPostTracker sqlite storage
+# Writable storage for SQLite and the OAuth token store; uses emptyDir when persistence is disabled.
 persistence:
   enabled: true
   mountPath: /app/data

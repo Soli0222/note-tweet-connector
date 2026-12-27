@@ -3,12 +3,44 @@ package main
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/Soli0222/note-tweet-connector/internal/metrics"
 	"github.com/Soli0222/note-tweet-connector/internal/notify"
 	"github.com/Soli0222/note-tweet-connector/internal/twitter"
 )
+
+func TestWebhookRequiresMatchingSecret(t *testing.T) {
+	tests := []struct {
+		name, expected, provided string
+		want                     int
+	}{
+		{"matching", "test-secret", "test-secret", http.StatusOK},
+		{"different", "test-secret", "other-value", http.StatusUnauthorized},
+		{"shorter", "test-secret", "test", http.StatusUnauthorized},
+		{"missing", "test-secret", "", http.StatusUnauthorized},
+		{"unconfigured", "", "", http.StatusUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &server{misskeySecret: tt.expected, metrics: metrics.NewNoop()}
+			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("{}"))
+			req.Header.Set("User-Agent", "Misskey-Hooks")
+			if tt.provided != "" {
+				req.Header.Set("X-Misskey-Hook-Secret", tt.provided)
+			}
+			rec := httptest.NewRecorder()
+			s.webhookHandler(rec, req)
+			if rec.Code != tt.want {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.want)
+			}
+		})
+	}
+}
 
 func TestNotifyTwitterOAuth2AuthorizationRequiredDedupesLoginURL(t *testing.T) {
 	manager, err := twitter.NewTokenManager(twitter.OAuth2Config{
