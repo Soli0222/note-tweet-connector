@@ -3,6 +3,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"flag"
 	"fmt"
@@ -243,7 +245,9 @@ func (s *server) webhookHandler(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		secret := r.Header.Get("X-Misskey-Hook-Secret")
 		expectedSecret := s.misskeySecret
-		if expectedSecret == "" || secret != expectedSecret {
+		actualDigest := sha256.Sum256([]byte(secret))
+		expectedDigest := sha256.Sum256([]byte(expectedSecret))
+		if expectedSecret == "" || subtle.ConstantTimeCompare(actualDigest[:], expectedDigest[:]) != 1 {
 			http.Error(w, "Invalid Misskey secret", http.StatusUnauthorized)
 			slog.Error("Invalid Misskey secret")
 			s.metrics.WebhookRequestsTotal.WithLabelValues("misskey", "unauthorized").Inc()

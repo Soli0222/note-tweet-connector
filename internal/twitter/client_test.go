@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,6 +12,29 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestMediaDownloadDoesNotFollowRedirect(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/original" {
+			t.Errorf("media client followed redirect to %q", r.URL.Path)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		http.Redirect(w, r, "/moved", http.StatusFound)
+	}))
+	defer server.Close()
+
+	oldClient := httpClient
+	httpClient = server.Client()
+	t.Cleanup(func() { httpClient = oldClient })
+	_, err := uploadMediaFromURL(context.Background(), Config{
+		MisskeyMediaHost: strings.TrimPrefix(server.URL, "https://"),
+	}, server.URL+"/original")
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusFound {
+		t.Fatalf("want media download error with redirect status, got %v", err)
+	}
+}
 
 func TestTweetBodyIncludesQuoteTweetID(t *testing.T) {
 	got := tweetBody("hello", []string{"media-1"}, "tweet-quote")

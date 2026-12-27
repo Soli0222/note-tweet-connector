@@ -308,7 +308,11 @@ func uploadMediaFromURL(ctx context.Context, cfg Config, fileURL string) (string
 		return "", err
 	}
 
-	resp, err := httpClient.Do(req)
+	mediaClient := *httpClient
+	mediaClient.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	resp, err := mediaClient.Do(req)
 	if err != nil {
 		return "", err
 	}

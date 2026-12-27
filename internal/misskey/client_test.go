@@ -10,6 +10,27 @@ import (
 	"testing"
 )
 
+func TestMediaDownloadDoesNotFollowRedirect(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/original" {
+			t.Errorf("media client followed redirect to %q", r.URL.Path)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		http.Redirect(w, r, "/moved", http.StatusFound)
+	}))
+	defer server.Close()
+
+	oldClient := httpClient
+	httpClient = server.Client()
+	t.Cleanup(func() { httpClient = oldClient })
+	host := strings.TrimPrefix(server.URL, "https://")
+	_, err := UploadDriveFileFromURLWithAllowedHosts(context.Background(), host, "test-token", server.URL+"/original", []string{host})
+	if err == nil || err.Error() != "media download failed with status 302" {
+		t.Fatalf("want media download error with redirect status, got %v", err)
+	}
+}
+
 func TestCreateNoteWithFilesUsesBearerAuth(t *testing.T) {
 	var gotAuth string
 	var gotBody map[string]interface{}
