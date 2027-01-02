@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.12](https://github.com/Soli0222/note-tweet-connector/compare/v3.4.11...v3.4.12) (2027-01-02)
+
+
+### バグ修正・依存関係の更新
+
+* **security:** harden webhooks, media fetching, and deployment ([#226](https://github.com/Soli0222/note-tweet-connector/issues/226)) ([8e796e6](https://github.com/Soli0222/note-tweet-connector/commit/8e796e68be6283b821dad774783f6f7822ccb5b6))
+
 ## [3.4.11](https://github.com/Soli0222/note-tweet-connector/compare/v3.4.10...v3.4.11) (2026-12-05)
 
 
